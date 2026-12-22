@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Painel de Acervos Técnicos</title>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Segoe UI,Calibri,sans-serif;background:#eef2f7;color:#1f2937}
+header{background:linear-gradient(120deg,#0f3d6e,#1d6fb8);color:#fff;padding:22px 40px}
+header h1{margin:0;font-size:26px}header p{margin:4px 0 0;opacity:.85}
+main{max-width:1200px;margin:24px auto;padding:0 20px}
+.card{background:#fff;border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,.08);padding:20px;margin-bottom:20px}
+.card h2{margin:0 0 12px;font-size:18px;color:#0f3d6e}
+textarea{width:100%;min-height:140px;padding:10px;border:1px solid #cbd5e1;border-radius:8px;font:14px Consolas,monospace}
+input[type=text],input[type=number]{padding:7px;border:1px solid #cbd5e1;border-radius:6px;width:70px}
+.row{display:flex;flex-wrap:wrap;gap:18px;align-items:center;margin-top:12px}
+label{font-size:14px}
+button{background:#1d6fb8;color:#fff;border:0;border-radius:8px;padding:10px 18px;font-size:14px;cursor:pointer}
+button:hover{background:#0f3d6e}button.sec{background:#475569}button.ok{background:#16a34a}
+.kpis{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+.kpi{flex:1;min-width:160px;background:#f1f5f9;border-left:5px solid #1d6fb8;padding:12px;border-radius:8px}
+.kpi b{display:block;font-size:24px}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:18px}
+th{background:#0f3d6e;color:#fff;text-align:left;padding:8px}td{padding:7px 8px;border-bottom:1px solid #e2e8f0}
+tr:nth-child(even) td{background:#f8fafc}
+.tag{padding:2px 8px;border-radius:10px;font-size:12px;color:#fff}.id{background:#16a34a}.sim{background:#d97706}
+.atende{color:#16a34a;font-weight:700}.falta{color:#dc2626;font-weight:700}
+#status{font-size:13px;color:#475569;margin-left:10px}
+.tabs{display:flex;gap:8px;margin-bottom:16px}.tabs button{background:#fff;color:#0f3d6e;border:2px solid #1d6fb8}.tabs button.on{background:#1d6fb8;color:#fff}
+.pg{display:none}.pg.on{display:block}tr.cl{cursor:pointer}tr.cl:hover td{background:#dbeafe}
+.aviso{background:#fef3c7;border-left:5px solid #d97706;padding:8px 12px;border-radius:6px} @media print{header,.tabs,#controles,#controles2{display:none}body{background:#fff}.card{box-shadow:none}}
+</style></head><body>
+<header><h1>Painel de Acervos Técnicos</h1><p>Busca de qualificação técnica em licitações</p></header>
+<main>
+<div class="tabs"><button class="on" data-t="busca" onclick="aba('busca')">Busca por qualificação técnica</button><button data-t="acervos" onclick="aba('acervos')">Acervos e detalhamento</button></div>
+<div class="card" id = "controles"><h2>1. Acervos (pasta no servidor)</h2>
+<p style="font-size:13px;color:#475569">Conecte a VPN, clique no botão e selecione a pasta dos acervos (caminho de rede ou unidade mapeada). Use Edge ou Chrome.</p>
+<button onclick="carregarPasta()">Selecionar pasta dos acervos</button><span id = "status">Nenhuma pasta carregada</span>
+<div class="row"><label>Coluna descrição <input type="text" id = "cDesc" value="B"></label>
+<label>Coluna quantidade <input type="text" id = "cQtd" value="D"></label><label>Coluna unidade <input type="text" id = "cUn" value="C"></label>
+<label>Coluna data início <input type="text" id = "cIni" value="G"></label>
+<label>Coluna data final <input type="text" id = "cFim" value="H"></label>
+<label>Primeira linha de dados <input type="number" id = "l0" value="2"></label><label>Período: de <input type="date" id = "pIni" onchange="aplicarPeriodo()"> até <input type="date" id = "pFim" onchange="aplicarPeriodo()"></label></div></div>
+<div id = "pg-busca" class="pg on">
+<div class="card" id = "controles2"><h2>2. Serviços exigidos na qualificação técnica</h2>
+<p style="font-size:13px;color:#475569">Um serviço por linha: descrição ; quantidade mínima (opcional).</p>
+<textarea id = "servicos" placeholder="Pavimentação asfáltica em CBUQ ; 5000"></textarea>
+<div class="row"><label><input type="checkbox" id = "simult"> Exigir simultaneidade (serviços executados no mesmo período)</label>
+<label><input type="checkbox" id = "similar" checked> Incluir descrições similares</label>
+<label>Similaridade mínima <input type="number" id = "limiar" value="60" min="30" max="100">%</label></div>
+<div class="row"><button onclick="buscar()">Buscar acervos</button>
+<button class="ok" onclick="gerarPDF()">Gerar relatório em PDF</button>
+<button class="sec" onclick="window.print()">Imprimir relatório</button><button class="ok" onclick="exportarExcel()">Exportar para Excel</button></div></div>
+<div class="card" id = "relatorio"><h2>Relatório de Acervos Técnicos</h2><div id = "saida">Aguardando busca...</div></div></div>
+<div id = "pg-acervos" class="pg"><div class="card"><h2>Acervos carregados (clique para ver o detalhamento)</h2><input type="text" id = "bAc" placeholder="Buscar por nome do arquivo ou descrição do serviço" style="width:100%;max-width:480px;margin-bottom:12px" oninput="listar()"><div id = "listaAc"></div><button class="ok" onclick="exportarLista()">Exportar lista de acervos para Excel</button></div>
+<div class="card" id = "detCard" style="display:none"><div id = "detAc"></div></div></div>
+</main>
+<script>
+let A=[],G=[],ULT=[],SEL=-1;const $=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const col=l=>{let n=0;for(const c of l.trim().toUpperCase())n=n*26+c.charCodeAt(0)-64;return n-1};
+const norm=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
+const toks=s=>norm(s).split(" ").filter(t=>t.length>2);
+const num=v=>{if(typeof v==="number")return v;let s=String(v||"").replace(/[^\d,.-]/g,"");if(s.includes(","))s=s.replace(/\./g,"").replace(",",".");return parseFloat(s)||0};
+const dt=v=>{if(v instanceof Date)return v;const m=String(v||"").match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);if(!m)return null;let y=+m[3];if(y<100)y+=2000;return new Date(y,m[2]-1,m[1])};
+const fd=d=>d?d.toLocaleDateString("pt-BR"):"-";
+const pd=i=>{const v=$(i).value;return v?new Date(v+"T00:00:00"):null}; const dentro=a=>{const p0=pd("pIni"),p1=pd("pFim");if(!p0&&!p1)return true;if(!a.ini&&!a.fim)return false;const s=a.ini||a.fim,e=a.fim||a.ini;return (!p1||s<=p1)&&(!p0||e>=p0)}; const periodoTxt=()=>{const p0=$("pIni").value,p1=$("pFim").value;if(!p0&&!p1)return "";const f=v=>v?new Date(v+"T00:00:00").toLocaleDateString("pt-BR"):"...";return "<p><b>Período filtrado:</b> "+f(p0)+" a "+f(p1)+"</p>"}; function aplicarPeriodo(){if($("pg-acervos").classList.contains("on"))listar()} const achou=a=>{const q=norm($("bAc").value);if(!q)return true;return norm(a.arq).includes(q)||norm(a.desc).includes(q)}; let ORD={k:"arq",d:1}; const seta=k=>ORD.k===k?(ORD.d>0?" ▲":" ▼"):""; const cmp=(a,b)=>{const k=ORD.k;if(k==="arq")return ORD.d*String(a.arq).localeCompare(String(b.arq),"pt-BR");const x=a[k],y=b[k];if(k==="n"||k==="q")return ORD.d*(x-y);if(!x&&!y)return 0;if(!x)return 1;if(!y)return -1;return ORD.d*(+x-+y)}; function ordenar(k){ORD.d=ORD.k===k?-ORD.d:1;ORD.k=k;listar()} document.addEventListener("click",e=>{const t=e.target.closest("#listaAc th");if(t&&t.dataset.k)ordenar(t.dataset.k)}); const UNM={"m2":"m²","mt2":"m²","metroquadrado":"m²","metrosquadrados":"m²","m3":"m³","mt3":"m³","metrocubico":"m³","metroscubicos":"m³","un":"un","und":"un","unid":"un","unidade":"un","unidades":"un","ml":"m","mlin":"m","mt":"m","metro":"m","metros":"m","metrolinear":"m","metroslineares":"m","ton":"t","tonelada":"t","toneladas":"t","hr":"h","hora":"h","horas":"h","verba":"vb"}; const nun=u=>{let s=String(u||"").trim().toLowerCase().replace(/²/g,"2").replace(/³/g,"3").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[\s.]+/g,"");return UNM[s]||s}; const fn=n=>n.toLocaleString("pt-BR",{maximumFractionDigits:2});
+function aba(n){document.querySelectorAll(".pg").forEach(e=>e.classList.toggle("on",e.id==="pg-"+n));document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===n));if(n==="acervos")listar()}
+async function carregarPasta(){try{const h=await showDirectoryPicker();A=[];$("status").textContent="Lendo planilhas...";await lerDir(h,"");$("status").textContent=A.length+" linhas de acervo carregadas"}catch(e){$("status").textContent="Erro: "+e.message}}
+async function lerDir(h,cam){for await(const e of h.values()){if(e.kind==="directory")await lerDir(e,cam+e.name+"/");else if(/\.xlsx?$/i.test(e.name)&&!e.name.startsWith("~$"))await lerArq(e,cam)}}
+async function lerArq(e,cam){try{const f=await e.getFile();const wb=XLSX.read(await f.arrayBuffer(),{cellDates:true});
+const cd=col($("cDesc").value),cq=col($("cQtd").value),cu=col($("cUn").value),ci=col($("cIni").value),cf=col($("cFim").value),l0=+$("l0").value;
+wb.SheetNames.forEach(n=>{XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:""}).slice(l0-1).forEach(r=>{if(!r[cd])return;A.push({arq:cam+e.name,aba:n,desc:String(r[cd]),qtd:num(r[cq]),un:nun(r[cu]),ini:dt(r[ci]),fim:dt(r[cf])})})})}catch(x){console.warn(e.name,x)}}
+function listar(){if(!A.length){$("listaAc").innerHTML="<p>Carregue a pasta dos acervos primeiro.</p>";return}
+const m={};A.filter(a=>dentro(a)&&achou(a)).forEach(a=>{(m[a.arq]=m[a.arq]||[]).push(a)});SEL=-1;$("detCard").style.display="none";G=Object.keys(m).map(k=>{const l=m[k];return{arq:k,l:l,n:l.length,q:l.reduce((a,x)=>a+x.qtd,0),ini:l.map(x=>x.ini).filter(Boolean).sort((a,b)=>a-b)[0],fim:l.map(x=>x.fim).filter(Boolean).sort((a,b)=>b-a)[0]}}).sort(cmp);
+$("listaAc").innerHTML='<table><tr><th data-k="arq" style="cursor:pointer">Acervo (arquivo)'+seta("arq")+'</th><th data-k="n" style="cursor:pointer">Serviços'+seta("n")+'</th><th data-k="q" style="cursor:pointer">Qtd total'+seta("q")+'</th><th data-k="ini" style="cursor:pointer">Início'+seta("ini")+'</th><th data-k="fim" style="cursor:pointer">Fim'+seta("fim")+'</th></tr>'+G.map((g,i)=>{const ini=g.l.map(x=>x.ini).filter(Boolean).sort((a,b)=>a-b)[0],fim=g.l.map(x=>x.fim).filter(Boolean).sort((a,b)=>b-a)[0];return '<tr class="cl" onclick="detalhe('+i+')"><td>'+esc(g.arq)+'</td><td>'+g.l.length+'</td><td>'+fn(g.q)+'</td><td>'+fd(ini)+'</td><td>'+fd(fim)+'</td></tr>'}).join("")+"</table>"}
+function detalhe(i){SEL=i;const g=G[i];$("detCard").style.display="block";
+$("detAc").innerHTML="<h2>"+esc(g.arq)+"</h2><p>"+g.l.length+" serviços no acervo</p><table><tr><th>Aba</th><th>Descrição do serviço</th><th>Qtd</th><th>Un.</th><th>Início</th><th>Fim</th></tr>"+g.l.map(x=>"<tr><td>"+esc(x.aba)+"</td><td>"+esc(x.desc)+"</td><td>"+fn(x.qtd)+"</td><td>"+esc(x.un||"")+"</td><td>"+fd(x.ini)+"</td><td>"+fd(x.fim)+"</td></tr>").join("")+'</table><button class="sec" onclick="window.print()">Imprimir detalhamento</button> <button class="ok" onclick="exportarAcervo()">Exportar acervo para Excel</button>';$("detCard").scrollIntoView({behavior:"smooth"})}
+function exportarLista(){if(!G.length){alert("Abra a aba de acervos com a pasta carregada.");return} const rows=[["Acervo (arquivo)","Serviços","Qtd total","Início","Fim"]]; G.forEach(g=>{const ini=g.l.map(x=>x.ini).filter(Boolean).sort((a,b)=>a-b)[0],fim=g.l.map(x=>x.fim).filter(Boolean).sort((a,b)=>b-a)[0];rows.push([g.arq,g.l.length,g.q,fd(ini),fd(fim)])}); salvar(rows,"Acervos","lista_acervos.xlsx")} function exportarAcervo(){if(SEL<0||!G[SEL]){alert("Selecione um acervo.");return}const g=G[SEL];const rows=[["Acervo (arquivo)","Aba","Descrição do serviço","Qtd","Un.","Início","Fim"]];g.l.forEach(x=>rows.push([g.arq,x.aba,x.desc,x.qtd,x.un,fd(x.ini),fd(x.fim)]));salvar(rows,"Detalhamento","acervo_"+g.arq.split("/").pop().replace(/\.xlsx?$/i,"")+".xlsx")} function salvar(rows,folha,nome){const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),folha);XLSX.writeFile(wb,nome)} function casar(desc,sim,lim){const n=norm(desc),t=toks(desc),r=[];A.forEach(a=>{if(!dentro(a))return;const na=norm(a.desc);if(!na)return;
+if(na===n||na.includes(n)||(n.includes(na)&&na.length>10)){r.push({...a,tipo:"Idêntica",sc:100});return}
+if(!sim)return;const ta=toks(a.desc);if(!t.length||!ta.length)return;const set=new Set(ta);const ic=t.filter(x=>set.has(x)).length;const sc=Math.round(200*ic/(t.length+ta.length));if(sc>=lim)r.push({...a,tipo:"Similar",sc})});return r}
+function buscar(){if(!A.length){alert("Carregue a pasta dos acervos primeiro.");return}
+const sv=$("servicos").value.split("\n").map(l=>l.trim()).filter(Boolean).map(l=>{const p=l.split(/[;|]/);return{desc:p[0].trim(),min:p[1]?num(p[1]):0}});
+const sim=$("similar").checked,lim=+$("limiar").value,simult=$("simult").checked;sv.forEach(s=>s.m=casar(s.desc,sim,lim));let nota="";
+if(simult&&sv.length){let iv=sv[0].m.filter(x=>x.ini&&x.fim).map(x=>({s:x.ini,e:x.fim,r:[x]}));
+for(let i=1;i<sv.length;i++){const nx=[];iv.forEach(a=>sv[i].m.forEach(x=>{if(!x.ini||!x.fim)return;const s=a.s>x.ini?a.s:x.ini,e=a.e<x.fim?a.e:x.fim;if(s<=e&&nx.length<2000)nx.push({s,e,r:a.r.concat([x])})}));iv=nx}
+const ok=new Set();iv.forEach(a=>a.r.forEach(x=>ok.add(x)));sv.forEach(s=>s.m=s.m.filter(x=>ok.has(x)));
+iv.sort((a,b)=>(b.e-b.s)-(a.e-a.s));nota=iv.length?"Simultaneidade atendida em "+iv.length+" combinação(ões). Maior período comum: "+fd(iv[0].s)+" a "+fd(iv[0].e)+".":"Nenhuma combinação simultânea encontrada."}
+let h='<div class="kpis"><div class="kpi">Serviços pesquisados<b>'+sv.length+'</b></div><div class="kpi">Modo<b style="font-size:16px">'+(simult?"Simultâneo":"Individual")+'</b></div><div class="kpi">Gerado em<b style="font-size:16px">'+new Date().toLocaleString("pt-BR")+"</b></div></div>";
+if(nota)h+="<p><b>"+nota+"</b></p>";h+=resumo(sv);
+sv.forEach((s,i)=>{const us=[...new Set(s.m.map(x=>nun(x.un)).filter(Boolean))];const tot=s.m.reduce((a,x)=>a+x.qtd,0);const st=s.min?(tot>=s.min?'<span class="atende">ATENDE</span>':'<span class="falta">NÃO ATENDE</span>'):"";
+h+="<h3>"+(i+1)+". "+esc(s.desc)+"</h3><p>Quantidade somada: <b>"+fn(tot)+"</b>"+(s.min?" | Exigido: <b>"+fn(s.min)+"</b> "+st:"")+"</p>"+(us.length>1?'<p class="aviso">⚠ Unidades de medida diferentes nos acervos encontrados: <b>'+esc(us.join(", "))+'</b>. A quantidade somada mistura unidades; confira antes de usar.</p>':"");
+h+=s.m.length?"<table><tr><th>Acervo (arquivo)</th><th>Aba</th><th>Descrição</th><th>Qtd</th><th>Un.</th><th>Início</th><th>Fim</th><th>Correspondência</th></tr>"+s.m.map(x=>"<tr><td>"+esc(x.arq)+"</td><td>"+esc(x.aba)+"</td><td>"+esc(x.desc)+"</td><td>"+fn(x.qtd)+"</td><td"+(us.length>1?' class="falta"':"")+">"+esc(x.un||"")+"</td><td>"+fd(x.ini)+"</td><td>"+fd(x.fim)+'</td><td><span class="tag '+(x.tipo==="Idêntica"?"id":"sim")+'">'+x.tipo+" "+x.sc+"%</span></td></tr>").join("")+"</table>":"<p>Nenhum acervo encontrado.</p>"});
+ULT=sv;$("saida").innerHTML=periodoTxt()+h}
+function resumo(sv){const arqs=[...new Set(sv.flatMap(s=>s.m.map(x=>x.arq)))].sort();if(!arqs.length)return ""; let t="<h3>Resumo por acervo</h3><table><tr><th>Acervo (arquivo)</th>"+sv.map((s,i)=>"<th>"+(i+1)+". "+esc(s.desc)+(s.min?" (mín. "+fn(s.min)+")":"")+"</th>").join("")+"</tr>"; arqs.forEach(a=>{t+="<tr><td>"+esc(a)+"</td>"+sv.map(s=>{const q=s.m.filter(x=>x.arq===a).reduce((n,x)=>n+x.qtd,0);const c=s.min&&q>=s.min?' class="atende"':"";return "<td"+c+">"+(q?fn(q):"-")+"</td>"}).join("")+"</tr>"}); t+="<tr><td><b>Total encontrado</b></td>"+sv.map(s=>"<td><b>"+fn(s.m.reduce((n,x)=>n+x.qtd,0))+"</b></td>").join("")+"</tr></table>";return t} function exportarExcel(){if(!ULT.length){alert("Faça uma busca primeiro.");return} const rows=[["Serviço exigido","Qtd mínima","Qtd somada","Situação","Acervo (arquivo)","Aba","Descrição no acervo","Qtd","Un.","Início","Fim","Correspondência","Similaridade %"]]; ULT.forEach(s=>{const tot=s.m.reduce((a,x)=>a+x.qtd,0);const sit=s.min?(tot>=s.min?"ATENDE":"NÃO ATENDE"):"";if(!s.m.length)rows.push([s.desc,s.min,0,sit,"Nenhum acervo encontrado"]);s.m.forEach(x=>rows.push([s.desc,s.min,tot,sit,x.arq,x.aba,x.desc,x.qtd,x.un,fd(x.ini),fd(x.fim),x.tipo,x.sc]))}); const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),"Resultado");XLSX.writeFile(wb,"resultado_busca_acervos.xlsx")} function gerarPDF(){html2pdf().set({margin:10,filename:"relatorio_acervos.pdf",html2canvas:{scale:2},jsPDF:{format:"a4",orientation:"landscape"}}).from($("relatorio")).save()}
+</script></body></html>
